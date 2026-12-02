@@ -4,11 +4,12 @@ The third source lane. `upstream/` is Ross Cawston's import, `ceralive/` is
 first-party work, and this is everything else: a patch lifted from mainline, a
 stable tree, or a posting on lore that the pinned kernel does not carry yet.
 
-Nine active members today: `0010`, `0011`, `0012`, and the four HDMI-RX audio
-v4 members `0042`–`0045`, all **unmerged lore postings**, and the two mt76 USB
-transmit fixes `0058` and `0059`, both **merged commits**. `0007` is archived in
-`retired/` because the base absorbed its mainline commit. The lane exists so that a backport does not get
-dropped into `upstream/`, which would break the one claim this repository cannot
+Nine active members today. `0010`, `0011`, `0012` and the four HDMI-RX audio v4
+members `0042`–`0045` are carried as **lore postings**. `0011` has since been merged
+and is in linux-next, so it retires once a pinned base has it; the other six are
+unmerged. The two mt76 USB transmit fixes `0058` and `0059` are carried as **merged
+commits**. `0007` is archived in `retired/` because the base absorbed its mainline
+commit. The lane exists so that a backport does not get dropped into `upstream/`, which would break the one claim this repository cannot
 afford to lose — that `upstream/` is byte-identical to what was published at
 `UPSTREAM_PATCHES_REV`.
 
@@ -27,8 +28,11 @@ real functions and counts how often each dropped frame is freed:
 | no memory for the padding | 1 | **2 (double free)** | 1 |
 | no memory for the buffers | 0 (leak) | 1 | 1 |
 
-`scripts/apply.sh` runs the test on the finished tree. It is a user-space check of
-who frees the frame, not a radio test.
+The test also runs the driver's own TX status code: a frame that asked for a TX
+status must stay allocated until the status, the timeout or a flush, and is then
+freed once. A second test covers `__mt76x02u_mcu_send_msg()`, the other caller
+`0058` changed. `scripts/apply.sh` runs both on the finished tree. They are
+user-space checks of who frees the frame, not radio tests.
 
 ## Two provenance variants, and they are not interchangeable
 
