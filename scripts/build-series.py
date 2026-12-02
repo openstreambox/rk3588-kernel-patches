@@ -117,9 +117,9 @@ ISLAND_TAG_RE = re.compile(r"^v[0-9]{4}\.[0-9]+\.[0-9]+$")
 # 0031-0039; the EDID guard adds 0040 and the AVI colorimetry report 0041.
 # Retiring ten members out of those first 30 slots does NOT reduce it: an N/41
 # subject counts slots. The audio v4 migration takes 0042-0049, and the pmdomain
-# idle-request unwind takes 0050, and the hdmirx no-signal log level 0051. 0052 was
-# held by a retired experiment and 0053-0057 are reserved for the fan series; the
-# two mt76 backports take 0058 and 0059.
+# idle-request unwind takes 0050, and the hdmirx no-signal log level 0051.
+# 0052 was reserved by a retired experimental patch. The fan series takes
+# 0053-0057 and the two mt76 backports 0058 and 0059.
 SERIES_TOTAL = 59
 ISLAND_ORDINAL_OFFSET = 30
 
@@ -208,6 +208,7 @@ class Patch:
     rationale: tuple[str, ...] = ()  # first-party lane only: why this patch exists
     backport: Backport | None = None  # backports lane: merged-commit provenance
     lore: LorePosting | None = None  # backports lane: unmerged-posting provenance
+    upstream_target: str | None = None  # first-party lane: intended reviewers
 
 
 SERIES: tuple[Patch, ...] = (
@@ -1291,6 +1292,88 @@ SERIES += (
 
 SERIES += (
     Patch(
+        filename="0053-hwmon-pwm-fan-read-shutdown-duty-early.patch",
+        ordinal=53,
+        subject="hwmon: pwm-fan: read shutdown duty before registering cleanup",
+        provenance=NULL_OID,
+        author="Paul Golmann <684458+pjeweb@users.noreply.github.com>",
+        date="Sun, 22 Nov 2026 16:34:16 +0000",
+        origin=CERALIVE,
+        upstream_target="linux-hwmon",
+        rationale=(
+            "A tach IRQ request can fail after PWM setup. Load the firmware shutdown",
+            "duty before registering cleanup so probe unwind uses the configured duty.",
+        ),
+    ),
+    Patch(
+        filename="0054-hwmon-gpio-fan-keep-running-on-detach.patch",
+        ordinal=54,
+        subject="hwmon: gpio-fan: keep independently powered fans running on detach",
+        provenance=NULL_OID,
+        author="Paul Golmann <684458+pjeweb@users.noreply.github.com>",
+        date="Sun, 22 Nov 2026 16:34:16 +0000",
+        origin=CERALIVE,
+        upstream_target="linux-hwmon",
+        rationale=(
+            "Allow a firmware-described fan to keep running at its highest GPIO speed",
+            "on detach and probe unwind. Release the runtime PM reference separately",
+            "from the final GPIO output.",
+        ),
+    ),
+    Patch(
+        filename="0055-thermal-cooling-device-of-node.patch",
+        ordinal=55,
+        subject="thermal: expose the device-tree node of OF cooling devices",
+        provenance=NULL_OID,
+        author="Paul Golmann <684458+pjeweb@users.noreply.github.com>",
+        date="Sun, 22 Nov 2026 16:34:16 +0000",
+        origin=CERALIVE,
+        upstream_target="linux-pm",
+        rationale=(
+            "Expose device-tree identity so userspace can correlate thermal cooling",
+            "state with readings from the same physical device through hwmon or other",
+            "subsystems. The driver core emits an of_node link and OF_* uevent",
+            "variables for every OF cooling device, including CPU and devfreq cooling",
+            "devices. Document both as userspace ABI.",
+        ),
+    ),
+    Patch(
+        filename="0056-hwmon-gpio-fan-balance-runtime-pm-on-unwind.patch",
+        ordinal=56,
+        subject="hwmon: gpio-fan: balance runtime PM enable on probe unwind",
+        provenance=NULL_OID,
+        author="Paul Golmann <684458+pjeweb@users.noreply.github.com>",
+        date="Sun, 22 Nov 2026 16:34:16 +0000",
+        origin=CERALIVE,
+        upstream_target="linux-hwmon",
+        rationale=(
+            "The cleanup action is registered before probe enables runtime PM.",
+            "A failure in that interval calls pm_runtime_disable() with no matching",
+            "enable. That increments the disable depth and can leave runtime PM",
+            "disabled on a later successful bind. Only disable runtime PM when probe",
+            "has enabled it.",
+        ),
+    ),
+    Patch(
+        filename="0057-dt-bindings-hwmon-gpio-fan-detach-policy.patch",
+        ordinal=57,
+        subject="dt-bindings: hwmon: gpio-fan: describe the detach policy",
+        provenance=NULL_OID,
+        author="Paul Golmann <684458+pjeweb@users.noreply.github.com>",
+        date="Sun, 22 Nov 2026 16:34:16 +0000",
+        origin=CERALIVE,
+        upstream_target="linux-hwmon and devicetree",
+        rationale=(
+            "Describe the optional policy for a fan with an independent supply and",
+            "speed GPIOs that retain their output state after release. This lets a",
+            "board keep the fan at its highest speed after driver detach.",
+        ),
+    ),
+)
+
+
+SERIES += (
+    Patch(
         filename="0058-mt76-skb-adjust-pad-leaves-skb-to-caller.patch",
         ordinal=58,
         subject="wifi: mt76: mt792x: fix UAF in SDIO TX path when out of memory",
@@ -2240,6 +2323,11 @@ def build_patch(patch: Patch, rules: list[Rule], pin: dict[str, str]) -> str:
             "ALREADY upstream: this is a backport, not a submission. No Signed-off-by is",
             "added here, because the DCO chain belongs to the original author and to",
             "whoever lands it on a stable tree -- the lore link above has the real one.",
+        ]
+    elif patch.upstream_target:
+        header += [
+            f"Intended for upstream review on {patch.upstream_target}.",
+            "Submission and DCO sign-off are separate from this integration.",
         ]
     else:
         header += [

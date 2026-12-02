@@ -7,7 +7,7 @@ Holds the **mainline-track RK3588 kernel patch series** for CeraLive: the
 seven backported **unmerged lore postings**, two merged mt76 USB fixes, and board Type-C policy patches —
 assembled as one `git am` mailbox series pinned to an exact kernel tag.
 
-The base is **`v7.2`**. **34 members are active across
+The base is **`v7.2`**. **39 members are active across
 59 slots** — `0004` was never published, and seventeen retired ordinals stay
 burned. Board evidence quoted anywhere in this repo was measured at the previous
 `v7.1.7` base and is historical here.

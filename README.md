@@ -14,7 +14,7 @@ are preserved in the [agent contract index](docs/agents/README.md).
 | **Target kernel** | `v7.2` (`8d3ae59288f1e7d58d76558a6ee96d533bc5019f`) |
 | **Why that kernel** | Armbian rk3588 `bleedingedge` → `KERNEL_MAJOR_MINOR=7.2` — derived in [`docs/PREFLIGHT.md`](docs/PREFLIGHT.md). Armbian itself still points that branch at `tag:v7.2-rc7`; we pin the **final** release deliberately. |
 | **Boards** | Radxa Rock 5B+, Orange Pi 5+ (both `BOARDFAMILY=rockchip-rk3588`) |
-| **Status** | **34 active members across 59 slots**, gated by `scripts/apply.sh` on `v7.2`. Nine byte-verified members carry `rk3588-media-island v2026.9.5`, which closes an RGA job-lifecycle race that could corrupt memory under sustained composition load. Rock 5B+ `edge-test` qualification passed on 2026-09-19 (8 clean + 8 engine-restart cycles + a 300 s soak with encoder/decoder/RGA loaded, no kernel fault report) and the board was restored to production. |
+| **Status** | **39 active members across 59 slots**, gated by `scripts/apply.sh` on `v7.2`. Nine byte-verified members carry `rk3588-media-island v2026.9.5`, which closes an RGA job-lifecycle race that could corrupt memory under sustained composition load. Rock 5B+ `edge-test` qualification passed on 2026-09-19 (8 clean + 8 engine-restart cycles + a 300 s soak with encoder/decoder/RGA loaded, no kernel fault report) and the board was restored to production. |
 
 ## What's in the series
 
@@ -41,14 +41,13 @@ on a Rockchip power domain. Because the power-down failed the domain is still
 on, so the driver's sole de-assert — which sits past the power-on fast path — is
 never reached again, and the block is left powered but unreachable for the rest
 of the boot. It is **not** the fix for the RK3588 RGA2 SError: it was tested as
-a candidate for that crash and lost 2 of 2 eligible runs. The series now has 34
+a candidate for that crash and lost 2 of 2 eligible runs. The series now has 39
 active members across 59 slots.
 
 Upstream's numbering is preserved verbatim, gap included. First-party,
-backported, and island patches continue the same counter. 34 members are active
+backported, and island patches continue the same counter. 39 members are active
 across 59 slots: `0004` was never published, eighteen retired ordinals stay
-burned, `0052` was held by a retired experiment and `0053`–`0057` are reserved
-for the fan series.
+burned and `0052` was held by a retired experiment.
 
 | | Patch | Source | What it does |
 |---|---|---|---|

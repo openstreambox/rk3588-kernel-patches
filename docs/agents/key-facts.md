@@ -231,8 +231,8 @@ reused and `0004` remains visible. Ten standalone-rkvenc members plus the earlie
 EDID guard, `0041` AVI colorimetry, audio v4 migration (`0042`–`0049`, retiring
 `0005`/`0006`/`0017`) and the `0050` pmdomain idle-request unwind, that yields
 **32 active members across 50 slots**. `0051` (hdmirx log level) and the two mt76 USB
-transmit backports `0058`/`0059` make it 34 members across 59 slots: `0052` was held
-by a retired experiment and `0053`–`0057` are reserved for the fan series. Keep `0058`
+transmit backports `0058`/`0059` and the fan series `0053`–`0057` make it 39 members across 59 slots: `0052` was held
+by a retired experiment. Keep `0058`
 and `0059` together; `0059` alone frees a frame twice when padding fails.
 `SERIES_TOTAL` is the slot ceiling, never the
 member count, and retirement never shrinks it.
