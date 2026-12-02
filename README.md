@@ -87,7 +87,7 @@ for the fan series.
 | `0041` | AVI colorimetry on the capture format | `ceralive/` | Reports the source's colorimetry, encoding, transfer function and quantization instead of a hardcoded sRGB. The mapping is one pure function, asserted row by row off-hardware. |
 | `0050` | pmdomain NIU idle-request unwind | `ceralive/` | De-asserts the NIU idle request when a power-domain power-down fails, instead of returning with it asserted and the sole de-assert made unreachable by the power-on fast path. QoS is restored only if the de-assert succeeded, and the original error is preserved. **Not** the fix for the RGA2 SError — tested as a candidate for it and lost 2 of 2 eligible runs. No `Fixes:` tag: the introducing commit is not identifiable from a single-tag tree. Code-only; no board qualification claimed. |
 | `0058` | mt76 padding leaves the frame to its caller | `backports/` | Merged commit `f5dd4833463e`. A failed pad no longer frees a frame its caller frees again. Needed by `0059`. |
-| `0059` | mt76 USB transmit leak | `backports/` | Merged commit `82856da2d3b6`. Frees the frames `mt7921u` and `mt7925u` drop instead of leaking them. |
+| `0059` | mt76 USB transmit leak | `backports/` | Merged commit `82856da2d3b6`. Frees the frames `mt7921u` and `mt7925u` drop when they are too short, the queue is full or the buffers fail. Those leaked before. |
 
 Which of these have an upstream counterpart, how far along it is, and what would
 have to be true before a patch can be dropped, is tracked per patch in
