@@ -176,7 +176,8 @@ a verified row from a skipped one.
 
 ## Current series members
 
-The active series now has 32 members across 51 slots. Ten standalone-rkvenc
+The active series now has 34 members across 59 slots; `0052` was held by a retired
+experiment and `0053`–`0057` are reserved for the fan series. Ten standalone-rkvenc
 members moved byte-unchanged to `retired/` after `rk3588-media-island v2026.9.0`
 re-expressed their intent as maintained source and permanent tests. The nine
 island rows name the release components; their exact tag, commit and asset digest
@@ -218,6 +219,8 @@ are enforced in `scripts/build-series.py` and independently byte-verified by
 | `0049` Rock HDMI-IN enable and codec dependency | `ceralive/` | `first-party-no-upstream` | Upstream covers Rock family and codec dependency | 2026-09-05 | Same shared card as Orange Pi |
 | `0050` pmdomain rockchip idle-request unwind | `ceralive/` | `first-party-no-upstream` | Mainline de-asserts the NIU idle request on the power-down error paths | 2026-09-12 | **Send upstream (linux-pm).** `rockchip_pd_power()` asserted the NIU idle request, then `goto out` on a power-down failure without unwinding it; the domain stays on, so the sole de-assert past the already-in-state fast path is unreachable for the boot and the block is left alive but unreachable. Adds `err_unidle:` — de-assert, then `rockchip_pmu_restore_qos()` only if that succeeded — and routes both power-down error paths to it, preserving the original `ret`. No `Fixes:` tag: the introducing commit predates v7.2 and the `drivers/soc/rockchip` → `drivers/pmdomain/rockchip` move and cannot be identified from a single-tag tree. **NOT the fix for the RGA2 SError** — tested as a candidate on a Rock 5B+ and lost 2 of 2 eligible runs; that crash was root-caused to the media island's `rga2_soft_reset()` AXI reset. Code-only; no board qualification claimed for the corrected error path |
 | `0051` hdmirx no-signal log level | `ceralive/` | `first-party-no-upstream` | Mainline stops logging an absent source at error level | 2026-09-12 | **Send upstream (linux-media).** `hdmirx_query_dv_timings()` logged `port has no link` and `signal is not locked` at `v4l2_err`; neither is an error — both are the resting state of an input with nothing plugged in, and each is already returned as `-ENOLINK`/`-ENOLCK`. Measured on an idle Orange Pi 5 Plus: **1476 of 1623** dmesg lines were the first message and 138 more the second — 99.5% of a 13-hour boot's entire kernel log from one polling path. Both sites become `v4l2_dbg(1, debug, …)` behind the driver's existing module parameter, which the file already uses in 62 places; return values and control flow are untouched. Matters beyond tidiness because `CONFIG_PSTORE_CONSOLE` rings a small reserved DRAM buffer: a repeated error-level message is precisely what evicts the pre-fault console the feature exists to preserve. |
+| `0058` mt76 skb padding leaves the skb to its caller | `backports/` | `merged@7.4-rc1` | The pinned base absorbs f5dd4833463ed45794027e33928539b3c532f82d, a content check, never a version comparison | 2026-12-02 | Also in 6.12.y, 6.18.y and 7.3.y, not in 7.2.y (ended at 7.2.15). Prerequisite of `0059`: with `0059` alone, a failed pad in `tx_prepare_skb()` frees the frame twice |
+| `0059` mt76 USB TX path skb leak | `backports/` | `merged@7.4-rc1` | The pinned base absorbs 82856da2d3b6a30011f4db6ea5f34c13484e0ef8, a content check, never a version comparison | 2026-12-02 | Also in 6.12.y, 6.18.y and 7.3.y, not in 7.2.y (ended at 7.2.15). Without it every frame the USB drivers drop, keep-alive null frames included, stays allocated. Affects `mt7921u` and `mt7925u` only here |
 <!-- current-series: end -->
 
 ## Retired Rock 5B+ Type-C preference
