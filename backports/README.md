@@ -4,12 +4,31 @@ The third source lane. `upstream/` is Ross Cawston's import, `ceralive/` is
 first-party work, and this is everything else: a patch lifted from mainline, a
 stable tree, or a posting on lore that the pinned kernel does not carry yet.
 
-Seven active members today: `0010`, `0011`, `0012`, and the four HDMI-RX audio
-v4 members `0042`–`0045`, all **unmerged lore postings**. `0007` is archived in
+Nine active members today: `0010`, `0011`, `0012`, and the four HDMI-RX audio
+v4 members `0042`–`0045`, all **unmerged lore postings**, and the two mt76 USB
+transmit fixes `0058` and `0059`, both **merged commits**. `0007` is archived in
 `retired/` because the base absorbed its mainline commit. The lane exists so that a backport does not get
 dropped into `upstream/`, which would break the one claim this repository cannot
 afford to lose — that `upstream/` is byte-identical to what was published at
 `UPSTREAM_PATCHES_REV`.
+
+## Why 0058 and 0059 travel together
+
+Upstream posted them as parts 1 and 2 of one series. `0059` alone is not safe on
+the pinned base: `mt76_skb_adjust_pad()` there uses `skb_pad()`, which already
+frees the frame when it cannot get memory, and the error path `0059` adds frees it
+again. `0058` leaves the frame to its caller. `tests/test_mt76_usb_tx.py` runs the
+real functions and counts how often each dropped frame is freed:
+
+| Error | v7.2 series without them | with `0059` only | with both |
+|---|---|---|---|
+| frame too short | 0 (leak) | 1 | 1 |
+| queue full | 0 (leak) | 1 | 1 |
+| no memory for the padding | 1 | **2 (double free)** | 1 |
+| no memory for the buffers | 0 (leak) | 1 | 1 |
+
+`scripts/apply.sh` runs the test on the finished tree. It is a user-space check of
+who frees the frame, not a radio test.
 
 ## Two provenance variants, and they are not interchangeable
 
