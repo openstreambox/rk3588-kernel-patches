@@ -1,7 +1,7 @@
 From 82856da2d3b6a30011f4db6ea5f34c13484e0ef8 Mon Sep 17 00:00:00 2001
 From: Eason Lai <eason.lai@mediatek.com>
 Date: Mon, 14 Sep 2026 10:19:20 +0800
-Subject: [PATCH 59/59] wifi: mt76: fix memory leak in USB TX path
+Subject: [PATCH 59/60] wifi: mt76: fix memory leak in USB TX path
 
 commit 82856da2d3b6a30011f4db6ea5f34c13484e0ef8 upstream.
 

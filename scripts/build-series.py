@@ -119,8 +119,8 @@ ISLAND_TAG_RE = re.compile(r"^v[0-9]{4}\.[0-9]+\.[0-9]+$")
 # subject counts slots. The audio v4 migration takes 0042-0049, and the pmdomain
 # idle-request unwind takes 0050, and the hdmirx no-signal log level 0051. 0052 was
 # held by a retired experiment and 0053-0057 are reserved for the fan series; the
-# two mt76 backports take 0058 and 0059.
-SERIES_TOTAL = 59
+# two mt76 backports take 0058 and 0059, and the rtw89 flush_sta drop takes 0060.
+SERIES_TOTAL = 60
 ISLAND_ORDINAL_OFFSET = 30
 
 DS_STORE_RE = re.compile(r"^Binary files .*\.DS_Store .* differ$")
@@ -1357,6 +1357,69 @@ SERIES += (
                 "Link: https://patch.msgid.link/20260914021920.32246-3-eason.lai@mediatek.com",
                 "Signed-off-by: Felix Fietkau <nbd@nbd.name>",
             ),
+        ),
+    ),
+    Patch(
+        filename="0060-wifi-rtw89-drop-frames-queued-when-leaving.patch",
+        ordinal=60,
+        subject=(
+            "wifi: rtw89: drop frames queued for a leaving station"
+        ),
+        provenance=NULL_OID,
+        author="Paul Golmann <mail@pje-web.de>",
+        date="Sun, 13 Dec 2026 23:19:16 +0100",
+        origin=CERALIVE,
+        rationale=(
+            "MOTIVATION. When a station interface leaves its AP, at a",
+            "disconnect or at the start of a roam, mac80211 removes the AP",
+            "station: it moves it from AUTHORIZED back to ASSOC, which flushes",
+            "the transmit queues, and then removes its keys, where rtw89's",
+            "DISABLE_KEY handler flushes again. Each flush waits up to 200 ms",
+            "for the whole hardware queue to drain. When the old AP is already",
+            "out of reach the frames for it are never taken, so a leave can",
+            "pay the full 200 ms two or three times before the station can",
+            "associate elsewhere.",
+            "",
+            "WHAT CHANGES. rtw89 implements the .flush_sta op. mac80211 calls",
+            "it, instead of a flush of all queues, when it moves a station from",
+            "AUTHORIZED to ASSOC: as part of station removal, or when userspace",
+            "takes the authorization away. rtw89 then drops the frames queued",
+            "for that station only, on each of its links, through the firmware",
+            "per-MAC-ID drop, and waits a nominal 20 ms (1 ms polls) for the",
+            "hardware TX queues to drain. Frames of other stations are not",
+            "dropped. They can keep the queues busy until that timeout, but",
+            "they never extend it. A failed drop command is logged.",
+            "",
+            "In DISABLE_KEY, the short path applies only when the key belongs",
+            "to a station interface whose AP address mac80211 has already",
+            "cleared. mac80211 clears it in ieee80211_set_disassoc() before it",
+            "removes TDLS peers and the AP station, so the test holds for the",
+            "keys removed during a disconnect or roam, including a pairwise key",
+            "installed before the station was authorized, and not for a TDLS",
+            "teardown, a rekey or an in-place deauthorization while associated.",
+            "On the short path the frames of the key's station, if it has one,",
+            "are dropped, followed by the short wait. Every other key removal",
+            "keeps the 200 ms flush. The driver keeps no state for this.",
+            "",
+            "Firmware that reports NO_PACKET_DROP keeps a 200 ms flush in",
+            ".flush_sta and in DISABLE_KEY. Without mac80211's queue stop",
+            "around that flush, traffic for other stations can keep it busy up",
+            "to its 200 ms bound, the bound the stock flush already has.",
+            "",
+            "MEASURED. Rock 5B+ with an RTL8852BE moving between two APs while",
+            "streaming SRT at 4000 kbit/s, ten interleaved moves per arm. The",
+            "stock driver logged two or three 200 ms flush timeouts per move",
+            "and reached CONNECTED a median 1.31 s (max 2.10 s) after the move",
+            "began; 4 of 10 moves kept the stream within the streaming engine's",
+            "1 s reconnect deadline. An earlier version of this change, which",
+            "shortened the same waits to 20 ms but whose drop did not yet reach",
+            "the AP station, reached CONNECTED after 0.94 to 0.98 s and kept 8",
+            "of 10 moves (Fisher p = 0.045).",
+            "",
+            "PROVENANCE. First-party change to mainline code. No upstream",
+            "counterpart exists and no Fixes: tag is claimed: the 200 ms wait",
+            "is a reasonable default for a flush whose frames still have a",
+            "receiver. Retire when the base absorbs an equivalent.",
         ),
     ),
 )

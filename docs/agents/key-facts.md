@@ -233,7 +233,8 @@ EDID guard, `0041` AVI colorimetry, audio v4 migration (`0042`–`0049`, retirin
 **32 active members across 50 slots**. `0051` (hdmirx log level) and the two mt76 USB
 transmit backports `0058`/`0059` make it 34 members across 59 slots: `0052` was held
 by a retired experiment and `0053`–`0057` are reserved for the fan series. Keep `0058`
-and `0059` together; `0059` alone frees a frame twice when padding fails.
+and `0059` together; `0059` alone frees a frame twice when padding fails. The `0060`
+rtw89 flush_sta drop makes it 35 members across 60 slots.
 `SERIES_TOTAL` is the slot ceiling, never the
 member count, and retirement never shrinks it.
 
