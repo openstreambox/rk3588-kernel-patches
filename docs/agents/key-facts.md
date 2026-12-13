@@ -230,7 +230,9 @@ reused and `0004` remains visible. Ten standalone-rkvenc members plus the earlie
 `0007` and `0023`–`0025` retirements leave fourteen burned slots. With the `0040`
 EDID guard, `0041` AVI colorimetry, audio v4 migration (`0042`–`0049`, retiring
 `0005`/`0006`/`0017`) and the `0050` pmdomain idle-request unwind, that yields
-**32 active members across 50 slots**.
+**32 active members across 50 slots**. Retiring `0029` and adding `0051` (hdmirx
+log level) keeps 32 members across 51 slots; the `0060` rtw89 flush_sta drop makes
+it 33 members across 60 slots, with `0052`–`0059` held on other branches.
 `SERIES_TOTAL` is the slot ceiling, never the
 member count, and retirement never shrinks it.
 
