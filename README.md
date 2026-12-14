@@ -14,7 +14,7 @@ are preserved in the [agent contract index](docs/agents/README.md).
 | **Target kernel** | `v7.2` (`8d3ae59288f1e7d58d76558a6ee96d533bc5019f`) |
 | **Why that kernel** | Armbian rk3588 `bleedingedge` → `KERNEL_MAJOR_MINOR=7.2` — derived in [`docs/PREFLIGHT.md`](docs/PREFLIGHT.md). Armbian itself still points that branch at `tag:v7.2-rc7`; we pin the **final** release deliberately. |
 | **Boards** | Radxa Rock 5B+, Orange Pi 5+ (both `BOARDFAMILY=rockchip-rk3588`) |
-| **Status** | **32 active members across 51 slots**, gated by `scripts/apply.sh` on `v7.2`. Nine byte-verified members carry `rk3588-media-island v2026.9.5`, which closes an RGA job-lifecycle race that could corrupt memory under sustained composition load. Rock 5B+ `edge-test` qualification passed on 2026-09-19 (8 clean + 8 engine-restart cycles + a 300 s soak with encoder/decoder/RGA loaded, no kernel fault report) and the board was restored to production. |
+| **Status** | **35 active members across 60 slots**, gated by `scripts/apply.sh` on `v7.2`. Nine byte-verified members carry `rk3588-media-island v2026.9.5`, which closes an RGA job-lifecycle race that could corrupt memory under sustained composition load. Rock 5B+ `edge-test` qualification passed on 2026-09-19 (8 clean + 8 engine-restart cycles + a 300 s soak with encoder/decoder/RGA loaded, no kernel fault report) and the board was restored to production. |
 
 ## What's in the series
 
@@ -41,13 +41,14 @@ on a Rockchip power domain. Because the power-down failed the domain is still
 on, so the driver's sole de-assert — which sits past the power-on fast path — is
 never reached again, and the block is left powered but unreachable for the rest
 of the boot. It is **not** the fix for the RK3588 RGA2 SError: it was tested as
-a candidate for that crash and lost 2 of 2 eligible runs. The series now has 32
-active members across 51 slots.
+a candidate for that crash and lost 2 of 2 eligible runs. The series now has 35
+active members across 60 slots.
 
 Upstream's numbering is preserved verbatim, gap included. First-party,
-backported, and island patches continue the same counter. 32 members are active
-across 51 slots: `0004` was never published, and eighteen retired ordinals stay
-burned.
+backported, and island patches continue the same counter. 35 members are active
+across 60 slots: `0004` was never published, eighteen retired ordinals stay
+burned, `0052` was held by a retired experiment and `0053`–`0057` are reserved
+for the fan series.
 
 | | Patch | Source | What it does |
 |---|---|---|---|
@@ -85,6 +86,10 @@ burned.
 | `0040` | streaming EDID guard | `ceralive/` | Refuses S_EDID writes and clears while capture streams, before mutation. |
 | `0041` | AVI colorimetry on the capture format | `ceralive/` | Reports the source's colorimetry, encoding, transfer function and quantization instead of a hardcoded sRGB. The mapping is one pure function, asserted row by row off-hardware. |
 | `0050` | pmdomain NIU idle-request unwind | `ceralive/` | De-asserts the NIU idle request when a power-domain power-down fails, instead of returning with it asserted and the sole de-assert made unreachable by the power-on fast path. QoS is restored only if the de-assert succeeded, and the original error is preserved. **Not** the fix for the RGA2 SError — tested as a candidate for it and lost 2 of 2 eligible runs. No `Fixes:` tag: the introducing commit is not identifiable from a single-tag tree. Code-only; no board qualification claimed. |
+| `0051` | hdmirx no-signal log level | `ceralive/` | Logs `port has no link` and `signal is not locked` at debug level instead of as errors. Both are the resting state of an input with nothing plugged in. |
+| `0058` | mt76 padding leaves the frame to its caller | `backports/` | Merged commit `f5dd4833463e`. A failed pad no longer frees a frame its caller frees again. Needed by `0059`. |
+| `0059` | mt76 USB transmit leak | `backports/` | Merged commit `82856da2d3b6`. Frees the frames `mt7921u` and `mt7925u` drop when they are too short, the queue is full or the buffers fail. Those leaked before. |
+| `0060` | rtw89 flush_sta drop | `ceralive/` | Implements `.flush_sta`: when mac80211 removes a station or takes its authorization away, drops only that station's queued frames and waits a nominal 20 ms instead of polling 200 ms for the whole queue. Key removal after a station interface has left its AP takes the same short path. Every other flush is unchanged. Measured on a Rock 5B+ with an RTL8852BE: an earlier version that shortened the same waits reached CONNECTED in 0.94 to 0.98 s instead of a median 1.31 s when moving between two APs. |
 
 Which of these have an upstream counterpart, how far along it is, and what would
 have to be true before a patch can be dropped, is tracked per patch in
