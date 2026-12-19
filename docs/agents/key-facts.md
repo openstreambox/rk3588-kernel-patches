@@ -233,7 +233,8 @@ EDID guard, `0041` AVI colorimetry, audio v4 migration (`0042`–`0049`, retirin
 logging, `0029` retirement and the Type-C changes (`0052` through `0058`), that yields
 **39 active members across 58 slots**. The two mt76 USB transmit backports
 `0059`/`0060` and the `0061` rtw89 flush_sta drop make it **42 active members
-across 61 slots**. Keep `0059` and `0060` together; `0060` alone frees a frame
+across 61 slots**; the `0062` RK806 power-key long press makes it **43 active
+members across 62 slots**. Keep `0059` and `0060` together; `0060` alone frees a frame
 twice when padding fails.
 `SERIES_TOTAL` is the slot ceiling, never the
 member count, and retirement never shrinks it.

@@ -1,0 +1,75 @@
+diff --git a/drivers/input/misc/rk805-pwrkey.c b/drivers/input/misc/rk805-pwrkey.c
+--- a/drivers/input/misc/rk805-pwrkey.c
++++ b/drivers/input/misc/rk805-pwrkey.c
+@@ -35,10 +35,27 @@ static irqreturn_t pwrkey_rise_irq(int irq, void *_pwr)
+ 	return IRQ_HANDLED;
+ }
+ 
++/*
++ * The PMIC raises its long-press interrupt once the key has been held for the
++ * long-press time it was programmed with. Report it as a separate key that
++ * goes down and up at once, so it does not change the KEY_POWER state.
++ */
++static irqreturn_t pwrkey_long_press_irq(int irq, void *_pwr)
++{
++	struct input_dev *pwr = _pwr;
++
++	input_report_key(pwr, KEY_VENDOR, 1);
++	input_sync(pwr);
++	input_report_key(pwr, KEY_VENDOR, 0);
++	input_sync(pwr);
++
++	return IRQ_HANDLED;
++}
++
+ static int rk805_pwrkey_probe(struct platform_device *pdev)
+ {
+ 	struct input_dev *pwr;
+-	int fall_irq, rise_irq;
++	int fall_irq, rise_irq, long_irq;
+ 	int err;
+ 
+ 	pwr = devm_input_allocate_device(&pdev->dev);
+@@ -60,6 +77,11 @@ static int rk805_pwrkey_probe(struct platform_device *pdev)
+ 	if (rise_irq < 0)
+ 		return rise_irq;
+ 
++	/* Only some PMICs pass a long-press interrupt. */
++	long_irq = platform_get_irq_optional(pdev, 2);
++	if (long_irq < 0 && long_irq != -ENXIO)
++		return long_irq;
++
+ 	err = devm_request_any_context_irq(&pwr->dev, fall_irq,
+ 					   pwrkey_fall_irq,
+ 					   IRQF_TRIGGER_FALLING | IRQF_ONESHOT,
+@@ -78,6 +100,19 @@ static int rk805_pwrkey_probe(struct platform_device *pdev)
+ 		return err;
+ 	}
+ 
++	if (long_irq > 0) {
++		input_set_capability(pwr, EV_KEY, KEY_VENDOR);
++		err = devm_request_any_context_irq(&pwr->dev, long_irq,
++						   pwrkey_long_press_irq,
++						   IRQF_ONESHOT,
++						   "rk805_pwrkey_long", pwr);
++		if (err < 0) {
++			dev_err(&pdev->dev,
++				"Can't register long press irq: %d\n", err);
++			return err;
++		}
++	}
++
+ 	err = input_register_device(pwr);
+ 	if (err) {
+ 		dev_err(&pdev->dev, "Can't register power button: %d\n", err);
+diff --git a/drivers/mfd/rk8xx-core.c b/drivers/mfd/rk8xx-core.c
+--- a/drivers/mfd/rk8xx-core.c
++++ b/drivers/mfd/rk8xx-core.c
+@@ -50,6 +50,7 @@ static const struct resource rk805_key_resources[] = {
+ static struct resource rk806_pwrkey_resources[] = {
+ 	DEFINE_RES_IRQ(RK806_IRQ_PWRON_FALL),
+ 	DEFINE_RES_IRQ(RK806_IRQ_PWRON_RISE),
++	DEFINE_RES_IRQ(RK806_IRQ_PWRON_LP),
+ };
+ 
+ static const struct resource rk817_pwrkey_resources[] = {

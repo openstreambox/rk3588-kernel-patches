@@ -1,0 +1,126 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Paul Golmann <mail@pje-web.de>
+Date: Sun, 20 Dec 2026 00:10:00 +0100
+Subject: [PATCH 62/62] Input: rk805-pwrkey: report the RK806 long-press interrupt
+
+MOTIVATION. The RK806 latches a long-press interrupt
+(INT_STS0 bit 3) once the power key has been held for the
+long-press time in PWRON_KEY bits 3:2, 1 s on the Rock 5B+.
+rk8xx-core already declares RK806_IRQ_PWRON_LP, but no cell
+takes it, so it stays masked. The pwrkey cell passes only the
+fall and rise interrupts. A user-space service that powers off
+on a held key then has no signal of its own that the key is
+held: evdev and EVIOCGKEY follow those two edges, so a release
+the input layer never saw looks like a hold, and a lost release
+plus a lost press looks like one long press.
+
+WHAT CHANGES. The RK806 pwrkey cell passes RK806_IRQ_PWRON_LP as
+its third interrupt. rk805-pwrkey asks for a third interrupt with
+platform_get_irq_optional() and, when the cell passes one,
+requests it as rk805_pwrkey_long and reports KEY_VENDOR down and
+up at once each time it fires. KEY_POWER and its state are
+unchanged. KEY_VENDOR is outside the keys systemd-logind acts on
+(power, power2, sleep, suspend, restart), so logind's power-key
+policy does not change. The interrupt also counts in
+/proc/interrupts under its own name. The RK801, RK805, RK816 and
+RK817 cells pass no third interrupt and behave as before.
+
+Nothing here writes PWRON_KEY: the long-press time, the
+long-press action and the power-off time stay what the PMIC
+OTP or an earlier stage set (0x86 on the Rock 5B+: interrupt at
+1 s, hard power-off at 6 s).
+
+PROVENANCE. First-party change to mainline code; mainline and
+linux-next pass only the fall and rise interrupts to this cell.
+No upstream counterpart exists. Retire when the base reports the
+long press in an equivalent way, and move user space to that
+report first if its key code differs.
+
+First-party: authored by CeraLive against v7.2, with no upstream
+counterpart in rockchip-rk3588-mainline-patches. The source of record
+is ceralive/0062-rk806-pwrkey-long-press.patch
+and patches/ is generated from it by scripts/build-series.py.
+scripts/verify-payload-parity.py holds it to the same
+added/removed-line parity the upstream lane gets.
+
+NOT upstream-bound: this targets the CeraLive device tree only and
+is not a submission to linux-media, linux-rockchip or the fork
+parent. No Signed-off-by is added, because a DCO assertion belongs
+to whoever actually submits it.
+
+---
+diff --git a/drivers/input/misc/rk805-pwrkey.c b/drivers/input/misc/rk805-pwrkey.c
+--- a/drivers/input/misc/rk805-pwrkey.c
++++ b/drivers/input/misc/rk805-pwrkey.c
+@@ -35,10 +35,27 @@ static irqreturn_t pwrkey_rise_irq(int irq, void *_pwr)
+ 	return IRQ_HANDLED;
+ }
+ 
++/*
++ * The PMIC raises its long-press interrupt once the key has been held for the
++ * long-press time it was programmed with. Report it as a separate key that
++ * goes down and up at once, so it does not change the KEY_POWER state.
++ */
++static irqreturn_t pwrkey_long_press_irq(int irq, void *_pwr)
++{
++	struct input_dev *pwr = _pwr;
++
++	input_report_key(pwr, KEY_VENDOR, 1);
++	input_sync(pwr);
++	input_report_key(pwr, KEY_VENDOR, 0);
++	input_sync(pwr);
++
++	return IRQ_HANDLED;
++}
++
+ static int rk805_pwrkey_probe(struct platform_device *pdev)
+ {
+ 	struct input_dev *pwr;
+-	int fall_irq, rise_irq;
++	int fall_irq, rise_irq, long_irq;
+ 	int err;
+ 
+ 	pwr = devm_input_allocate_device(&pdev->dev);
+@@ -60,6 +77,11 @@ static int rk805_pwrkey_probe(struct platform_device *pdev)
+ 	if (rise_irq < 0)
+ 		return rise_irq;
+ 
++	/* Only some PMICs pass a long-press interrupt. */
++	long_irq = platform_get_irq_optional(pdev, 2);
++	if (long_irq < 0 && long_irq != -ENXIO)
++		return long_irq;
++
+ 	err = devm_request_any_context_irq(&pwr->dev, fall_irq,
+ 					   pwrkey_fall_irq,
+ 					   IRQF_TRIGGER_FALLING | IRQF_ONESHOT,
+@@ -78,6 +100,19 @@ static int rk805_pwrkey_probe(struct platform_device *pdev)
+ 		return err;
+ 	}
+ 
++	if (long_irq > 0) {
++		input_set_capability(pwr, EV_KEY, KEY_VENDOR);
++		err = devm_request_any_context_irq(&pwr->dev, long_irq,
++						   pwrkey_long_press_irq,
++						   IRQF_ONESHOT,
++						   "rk805_pwrkey_long", pwr);
++		if (err < 0) {
++			dev_err(&pdev->dev,
++				"Can't register long press irq: %d\n", err);
++			return err;
++		}
++	}
++
+ 	err = input_register_device(pwr);
+ 	if (err) {
+ 		dev_err(&pdev->dev, "Can't register power button: %d\n", err);
+diff --git a/drivers/mfd/rk8xx-core.c b/drivers/mfd/rk8xx-core.c
+--- a/drivers/mfd/rk8xx-core.c
++++ b/drivers/mfd/rk8xx-core.c
+@@ -50,6 +50,7 @@ static const struct resource rk805_key_resources[] = {
+ static struct resource rk806_pwrkey_resources[] = {
+ 	DEFINE_RES_IRQ(RK806_IRQ_PWRON_FALL),
+ 	DEFINE_RES_IRQ(RK806_IRQ_PWRON_RISE),
++	DEFINE_RES_IRQ(RK806_IRQ_PWRON_LP),
+ };
+ 
+ static const struct resource rk817_pwrkey_resources[] = {

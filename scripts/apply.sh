@@ -315,6 +315,7 @@ done
 
 python3 "${ROOT}/tests/test_hdmirx_audio_v4.py" --tree "."
 python3 "${ROOT}/tests/test_mt76_usb_tx.py" --tree "."
+python3 "${ROOT}/tests/test_rk806_pwrkey_long_press.py" --tree "."
 bash "${ROOT}/tests/typec-idle-pm.sh" drivers/usb/dwc3/core.c
 bash "${ROOT}/tests/fusb302-rx.sh" drivers/usb/typec/tcpm "${KERNEL_TAG}"
 

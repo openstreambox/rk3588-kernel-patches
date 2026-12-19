@@ -119,8 +119,8 @@ ISLAND_TAG_RE = re.compile(r"^v[0-9]{4}\.[0-9]+\.[0-9]+$")
 # idle-request unwind takes 0050, and the hdmirx no-signal log level 0051.
 # Type-C: default Rp, idle PM and the FUSB302 RX backport with local bookends
 # take 0052-0058. The two mt76 backports take 0059 and 0060, and the rtw89
-# flush_sta drop takes 0061.
-SERIES_TOTAL = 61
+# flush_sta drop takes 0061. The RK806 power-key long-press report takes 0062.
+SERIES_TOTAL = 62
 ISLAND_ORDINAL_OFFSET = 30
 
 DS_STORE_RE = re.compile(r"^Binary files .*\.DS_Store .* differ$")
@@ -1553,6 +1553,51 @@ SERIES += (
             "counterpart exists and no Fixes: tag is claimed: the 200 ms wait",
             "is a reasonable default for a flush whose frames still have a",
             "receiver. Retire when the base absorbs an equivalent.",
+        ),
+    ),
+    Patch(
+        filename="0062-rk806-pwrkey-long-press.patch",
+        ordinal=62,
+        subject=(
+            "Input: rk805-pwrkey: report the RK806 long-press interrupt"
+        ),
+        provenance=NULL_OID,
+        author="Paul Golmann <mail@pje-web.de>",
+        date="Sun, 20 Dec 2026 00:10:00 +0100",
+        origin=CERALIVE,
+        rationale=(
+            "MOTIVATION. The RK806 latches a long-press interrupt",
+            "(INT_STS0 bit 3) once the power key has been held for the",
+            "long-press time in PWRON_KEY bits 3:2, 1 s on the Rock 5B+.",
+            "rk8xx-core already declares RK806_IRQ_PWRON_LP, but no cell",
+            "takes it, so it stays masked. The pwrkey cell passes only the",
+            "fall and rise interrupts. A user-space service that powers off",
+            "on a held key then has no signal of its own that the key is",
+            "held: evdev and EVIOCGKEY follow those two edges, so a release",
+            "the input layer never saw looks like a hold, and a lost release",
+            "plus a lost press looks like one long press.",
+            "",
+            "WHAT CHANGES. The RK806 pwrkey cell passes RK806_IRQ_PWRON_LP as",
+            "its third interrupt. rk805-pwrkey asks for a third interrupt with",
+            "platform_get_irq_optional() and, when the cell passes one,",
+            "requests it as rk805_pwrkey_long and reports KEY_VENDOR down and",
+            "up at once each time it fires. KEY_POWER and its state are",
+            "unchanged. KEY_VENDOR is outside the keys systemd-logind acts on",
+            "(power, power2, sleep, suspend, restart), so logind's power-key",
+            "policy does not change. The interrupt also counts in",
+            "/proc/interrupts under its own name. The RK801, RK805, RK816 and",
+            "RK817 cells pass no third interrupt and behave as before.",
+            "",
+            "Nothing here writes PWRON_KEY: the long-press time, the",
+            "long-press action and the power-off time stay what the PMIC",
+            "OTP or an earlier stage set (0x86 on the Rock 5B+: interrupt at",
+            "1 s, hard power-off at 6 s).",
+            "",
+            "PROVENANCE. First-party change to mainline code; mainline and",
+            "linux-next pass only the fall and rise interrupts to this cell.",
+            "No upstream counterpart exists. Retire when the base reports the",
+            "long press in an equivalent way, and move user space to that",
+            "report first if its key code differs.",
         ),
     ),
 )
