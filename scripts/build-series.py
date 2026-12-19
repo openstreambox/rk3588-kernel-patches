@@ -2484,10 +2484,10 @@ def build_patch(patch: Patch, rules: list[Rule], pin: dict[str, str]) -> str:
         ]
     else:
         header += [
-            "NOT upstream-bound: this targets the CeraLive device tree only and",
-            "is not a submission to linux-media, linux-rockchip or the fork",
-            "parent. No Signed-off-by is added, because a DCO assertion belongs",
-            "to whoever actually submits it.",
+            "NOT upstream-bound: this is a change to the CeraLive downstream",
+            "kernel only and is not a submission to any upstream list or to the",
+            "fork parent. No Signed-off-by is added, because a DCO assertion",
+            "belongs to whoever actually submits it.",
         ]
 
     header += [

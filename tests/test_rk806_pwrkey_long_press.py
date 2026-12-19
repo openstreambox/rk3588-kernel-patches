@@ -23,7 +23,8 @@ PRELUDE = r"""
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-enum { ENOMEM = 12, ENXIO = 6, EPROBE_DEFER = 517, EV_KEY = 1,
+enum { ENOMEM = 12, ENXIO = 6, EINVAL = 22, EPROBE_DEFER = 517, EV_SYN = 0, EV_KEY = 1,
+       IRQC_IS_HARDIRQ = 0, IRQC_IS_NESTED = 1,
        KEY_POWER = 116, KEY_VENDOR = 360, BUS_HOST = 0x19,
        IRQF_TRIGGER_RISING = 1, IRQF_TRIGGER_FALLING = 2, IRQF_ONESHOT = 0x2000 };
 typedef int irqreturn_t;
@@ -48,11 +49,21 @@ static int alloc_fails;
 static struct input_dev *devm_input_allocate_device(struct device *d)
 { (void)d; return alloc_fails ? NULL : &the_input; }
 static void input_set_capability(struct input_dev *i, int type, int code)
-{ if (type == EV_KEY) i->caps[code] = 1; trace("cap %d;", code); }
+{ if (type == EV_KEY) i->caps[code] = 1; trace("cap %d %d;", type, code); }
 static void input_report_key(struct input_dev *i, int code, int value)
 { (void)i; trace("key %d %d;", code, value); }
 static void input_sync(struct input_dev *i) { (void)i; trace("sync;"); }
-static int input_register_device(struct input_dev *i) { i->registered = 1; trace("register;"); return 0; }
+/* Lists the EV_KEY bits the device carries when it is registered. */
+static int input_register_device(struct input_dev *i)
+{
+	i->registered = 1;
+	trace("register keys");
+	for (int code = 0; code < 512; code++)
+		if (i->caps[code])
+			trace(" %d", code);
+	trace(";");
+	return 0;
+}
 static int platform_get_irq(struct platform_device *p, unsigned n)
 { return n < (unsigned)p->nirq ? p->irqs[n] : -ENXIO; }
 static int platform_get_irq_optional(struct platform_device *p, unsigned n)
@@ -62,13 +73,20 @@ static int platform_get_irq_optional(struct platform_device *p, unsigned n)
 }
 typedef irqreturn_t (*irq_handler_t)(int, void *);
 static irq_handler_t handlers[64];
+static void *handler_data[64];
+static int fail_irq;
+/* Like the kernel's: a nested (threaded parent) interrupt succeeds with a
+ * positive IRQC_IS_NESTED, so only a negative value is an error. */
 static int devm_request_any_context_irq(struct device *d, int irq, irq_handler_t h,
 					unsigned long flags, const char *name, void *data)
 {
-	(void)d; (void)data;
-	handlers[irq] = h;
+	(void)d;
 	trace("irq %d %s %lu;", irq, name, flags);
-	return 0;
+	if (irq == fail_irq)
+		return -EINVAL;
+	handlers[irq] = h;
+	handler_data[irq] = data;
+	return IRQC_IS_NESTED;
 }
 static void platform_set_drvdata(struct platform_device *p, void *v) { (void)p; (void)v; }
 static void device_init_wakeup(struct device *d, int on) { (void)d; (void)on; }
@@ -77,7 +95,7 @@ static void device_init_wakeup(struct device *d, int on) { (void)d; (void)on; }
 
 MAIN = r"""
 static void reset(void) { memset(log_buf, 0, sizeof(log_buf)); memset(&the_input, 0, sizeof(the_input));
-			  memset(handlers, 0, sizeof(handlers)); }
+			  memset(handlers, 0, sizeof(handlers)); memset(handler_data, 0, sizeof(handler_data)); }
 int main(int argc, char **argv)
 {
 	struct platform_device p = { 0 };
@@ -91,6 +109,8 @@ int main(int argc, char **argv)
 		p.nirq = 3; p.irqs[0] = 10; p.irqs[1] = 11; p.irqs[2] = 12;
 	} else if (!strcmp(mode, "defer")) {
 		p.nirq = 2; p.irqs[0] = 10; p.irqs[1] = 11; p.optional_error = -EPROBE_DEFER;
+	} else if (!strcmp(mode, "longfail")) {
+		p.nirq = 3; p.irqs[0] = 10; p.irqs[1] = 11; p.irqs[2] = 12; fail_irq = 12;
 	}
 	err = rk805_pwrkey_probe(&p);
 	printf("probe %d|%s\n", err, log_buf);
@@ -100,7 +120,7 @@ int main(int argc, char **argv)
 		if (!handlers[irq])
 			continue;
 		memset(log_buf, 0, sizeof(log_buf));
-		handlers[irq](irq, &the_input);
+		handlers[irq](irq, handler_data[irq]);
 		printf("fire %d|%s\n", irq, log_buf);
 	}
 	return 0;
@@ -172,11 +192,18 @@ class LongPress(unittest.TestCase):
             resources(self.core, "rk817_pwrkey_resources"), ["RK817_IRQ_PWRON_FALL", "RK817_IRQ_PWRON_RISE"]
         )
 
+    def assert_edges(self, probe: str) -> None:
+        # The power-button service counts these two names in /proc/interrupts.
+        self.assertIn("irq 10 rk805_pwrkey_fall 8194;", probe)
+        self.assertIn("irq 11 rk805_pwrkey_rise 8193;", probe)
+
     def test_two_interrupts_probe_as_before(self) -> None:
         probe, *fires = self.run_probe("two")
         self.assertTrue(probe.startswith("probe 0|"), probe)
-        self.assertNotIn("cap 360", probe)
+        self.assert_edges(probe)
+        self.assertNotIn("cap 1 360", probe)
         self.assertNotIn("rk805_pwrkey_long", probe)
+        self.assertIn("register keys 116;", probe)
         self.assertEqual(
             fires, ["fire 10|key 116 1;sync;", "fire 11|key 116 0;sync;"],
         )
@@ -184,10 +211,10 @@ class LongPress(unittest.TestCase):
     def test_long_press_is_its_own_key_down_and_up(self) -> None:
         probe, *fires = self.run_probe("three")
         self.assertTrue(probe.startswith("probe 0|"), probe)
-        self.assertIn("cap 116;", probe)
+        self.assert_edges(probe)
         self.assertIn("irq 12 rk805_pwrkey_long 8192;", probe)
-        # The capability is set before the device is registered.
-        self.assertLess(probe.index("cap 360;"), probe.index("register;"))
+        # Both keys are EV_KEY capabilities when the device is registered.
+        self.assertIn("register keys 116 360;", probe)
         self.assertEqual(
             fires,
             [
@@ -200,7 +227,13 @@ class LongPress(unittest.TestCase):
     def test_optional_interrupt_errors_other_than_absent_fail_the_probe(self) -> None:
         (probe,) = self.run_probe("defer")
         self.assertTrue(probe.startswith("probe -517|"), probe)
-        self.assertNotIn("register;", probe)
+        self.assertNotIn("register", probe)
+
+    def test_a_failed_long_press_request_fails_the_probe(self) -> None:
+        (probe,) = self.run_probe("longfail")
+        self.assertTrue(probe.startswith("probe -22|"), probe)
+        self.assertIn("irq 12 rk805_pwrkey_long 8192;err;", probe)
+        self.assertNotIn("register", probe)
 
 
 def main() -> None:
