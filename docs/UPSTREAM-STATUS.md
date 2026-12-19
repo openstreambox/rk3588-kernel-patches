@@ -177,7 +177,7 @@ a verified row from a skipped one.
 
 ## Current series members
 
-The active series now has 39 members across 58 slots. Ten standalone-rkvenc
+The active series now has 42 members across 61 slots. Ten standalone-rkvenc
 members moved byte-unchanged to `retired/` after `rk3588-media-island v2026.9.0`
 re-expressed their intent as maintained source and permanent tests. The nine
 island rows name the release components; their exact tag, commit and asset digest
@@ -226,6 +226,9 @@ are enforced in `scripts/build-series.py` and independently byte-verified by
 | `0056` FUSB302 drain | `backports/` | `sent-v2` | Posting merges and the base absorbs it | 2026-12-16 | Drain on PD interrupts, 2/6 |
 | `0057` FUSB302 startup | `backports/` | `sent-v2` | Posting merges and the base absorbs it | 2026-12-16 | Read before enabling replies, 3/6 |
 | `0058` FUSB302 SOP and RX corrections | `ceralive/` | `first-party-no-upstream` | Reassess with 0054 to 0057 when the base handles retry, teardown and startup | 2026-12-16 | [Local changes and limits](REBASE-v7.2.md#fusb302-rx-on-v72-2026-12-16) |
+| `0059` mt76 skb padding leaves the skb to its caller | `backports/` | `merged@7.4-rc1` | The pinned base absorbs f5dd4833463ed45794027e33928539b3c532f82d, a content check, never a version comparison | 2026-12-02 | Also in 6.12.y, 6.18.y and 7.3.y, not in 7.2.y (ended at 7.2.15). Prerequisite of `0060`: with `0060` alone, a failed pad in `tx_prepare_skb()` frees the frame twice |
+| `0060` mt76 USB TX path skb leak | `backports/` | `merged@7.4-rc1` | The pinned base absorbs 82856da2d3b6a30011f4db6ea5f34c13484e0ef8, a content check, never a version comparison | 2026-12-02 | Also in 6.12.y, 6.18.y and 7.3.y, not in 7.2.y (ended at 7.2.15). Without it a frame the USB drivers drop stays allocated when it is too short (keep-alive null frames included), when the queue is full, or when the transmit buffers cannot be set up. A failed pad already freed its frame on v7.2; `0059` moves that free to the caller. Affects `mt7921u` and `mt7925u` only here |
+| `0061` rtw89 flush_sta drop | `ceralive/` | `first-party-no-upstream` | Mainline stops waiting on frames queued for a station that is being removed or for an AP the station interface has left | 2026-12-13 | rtw89 implements `.flush_sta`, which mac80211 calls instead of a full flush when it moves a station from AUTHORIZED to ASSOC (station removal or in-place deauthorization). It drops that station's frames on each of its links through the per-MAC-ID firmware drop, logs a failed drop command, and waits a nominal 20 ms in 1 ms polls for the TX queues, which other stations' frames can keep busy until that timeout. DISABLE_KEY takes the same path only on a station interface whose `vif->cfg.ap_addr` mac80211 has already cleared in `ieee80211_set_disassoc()`, which excludes TDLS teardown, rekeys and in-place deauthorization. No driver state is kept. Every other flush keeps the stock 200 ms wait; firmware with `NO_PACKET_DROP` keeps a 200 ms flush. Measured on a Rock 5B+ with an RTL8852BE moving between two APs at 4000 kbit/s: stock logged 2 to 3 200 ms timeouts per move and reached CONNECTED at a median 1.31 s (max 2.10 s); an earlier version that shortened the same waits brought it to 0.94 to 0.98 s, and moves that kept the stream went from 4 of 10 to 8 of 10 |
 <!-- current-series: end -->
 
 ## FUSB302 screening

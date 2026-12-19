@@ -14,7 +14,7 @@ are preserved in the [agent contract index](docs/agents/README.md).
 | **Target kernel** | `v7.2` (`8d3ae59288f1e7d58d76558a6ee96d533bc5019f`) |
 | **Why that kernel** | Armbian rk3588 `bleedingedge` → `KERNEL_MAJOR_MINOR=7.2` — derived in [`docs/PREFLIGHT.md`](docs/PREFLIGHT.md). Armbian itself still points that branch at `tag:v7.2-rc7`; we pin the **final** release deliberately. |
 | **Boards** | Radxa Rock 5B+, Orange Pi 5+ (both `BOARDFAMILY=rockchip-rk3588`) |
-| **Status** | **39 active members across 58 slots**, gated by `scripts/apply.sh` on `v7.2`. Nine byte-verified members carry `rk3588-media-island v2026.9.5`, which closes an RGA job-lifecycle race that could corrupt memory under sustained composition load. Rock 5B+ `edge-test` qualification passed on 2026-09-19 (8 clean + 8 engine-restart cycles + a 300 s soak with encoder/decoder/RGA loaded, no kernel fault report) and the board was restored to production. |
+| **Status** | **42 active members across 61 slots**, gated by `scripts/apply.sh` on `v7.2`. Nine byte-verified members carry `rk3588-media-island v2026.9.5`, which closes an RGA job-lifecycle race that could corrupt memory under sustained composition load. Rock 5B+ `edge-test` qualification passed on 2026-09-19 (8 clean + 8 engine-restart cycles + a 300 s soak with encoder/decoder/RGA loaded, no kernel fault report) and the board was restored to production. |
 
 ## What's in the series
 
@@ -44,8 +44,8 @@ of the boot. It is **not** the fix for the RK3588 RGA2 SError: it was tested as
 a candidate for that crash and lost 2 of 2 eligible runs.
 
 Upstream's numbering is preserved verbatim, gap included. First-party,
-backported, and island patches continue the same counter. 39 members are active
-across 58 slots: `0004` was never published, and eighteen retired ordinals stay
+backported, and island patches continue the same counter. 42 members are active
+across 61 slots: `0004` was never published, and eighteen retired ordinals stay
 burned.
 
 | | Patch | Source | What it does |
@@ -88,6 +88,9 @@ burned.
 | `0052` | FUSB302 sink detection | `backports/` | Search at default Rp, then restore requested current after validating Rd. |
 | `0053` | [Type-C port 0](#type-c-port-0) | `ceralive/` | Allow idle suspend so USB3 resume can apply the plug orientation. |
 | `0054` to `0058` | [FUSB302 PD receive](docs/UPSTREAM-STATUS.md#fusb302-screening) | `ceralive/`, `backports/` | Apply together. Drain queued messages in order and validate CRCs. Changes both boards, not just port 0. |
+| `0059` | mt76 padding leaves the frame to its caller | `backports/` | Merged commit `f5dd4833463e`. A failed pad no longer frees a frame its caller frees again. Needed by `0060`. |
+| `0060` | mt76 USB transmit leak | `backports/` | Merged commit `82856da2d3b6`. Frees the frames `mt7921u` and `mt7925u` drop when they are too short, the queue is full or the buffers fail. Those leaked before. |
+| `0061` | rtw89 flush_sta drop | `ceralive/` | Implements `.flush_sta`: when mac80211 removes a station or takes its authorization away, drops only that station's queued frames and waits a nominal 20 ms instead of polling 200 ms for the whole queue. Key removal after a station interface has left its AP takes the same short path. Every other flush is unchanged. Measured on a Rock 5B+ with an RTL8852BE: an earlier version that shortened the same waits reached CONNECTED in 0.94 to 0.98 s instead of a median 1.31 s when moving between two APs. |
 
 Which of these have an upstream counterpart, how far along it is, and what would
 have to be true before a patch can be dropped, is tracked per patch in

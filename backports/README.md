@@ -4,14 +4,36 @@ The third source lane. `upstream/` is Ross Cawston's import, `ceralive/` is
 first-party work, and this is everything else: a patch lifted from mainline, a
 stable tree, or a posting on lore that the pinned kernel does not carry yet.
 
-Eleven active members: `0010`, `0011`, `0012`, the four HDMI-RX audio
+Thirteen active members: `0010`, `0011`, `0012`, the four HDMI-RX audio
 v4 members `0042`–`0045` and FUSB302 RX v2 `0055` to `0057` were imported
 as postings. `0052` comes from a
-merged `usb-next` commit. `0007` is archived in
+merged `usb-next` commit. The two mt76 USB transmit fixes `0059` and `0060` are
+carried as **merged commits**. `0007` is archived in
 `retired/` because the base absorbed its mainline commit. The lane exists so that a backport does not get
 dropped into `upstream/`, which would break the one claim this repository cannot
 afford to lose — that `upstream/` is byte-identical to what was published at
 `UPSTREAM_PATCHES_REV`.
+
+## Why 0059 and 0060 travel together
+
+Upstream posted them as parts 1 and 2 of one series. `0060` alone is not safe on
+the pinned base: `mt76_skb_adjust_pad()` there uses `skb_pad()`, which already
+frees the frame when it cannot get memory, and the error path `0060` adds frees it
+again. `0059` leaves the frame to its caller. `tests/test_mt76_usb_tx.py` runs the
+real functions and counts how often each dropped frame is freed:
+
+| Error | v7.2 series without them | with `0060` only | with both |
+|---|---|---|---|
+| frame too short | 0 (leak) | 1 | 1 |
+| queue full | 0 (leak) | 1 | 1 |
+| no memory for the padding | 1 | **2 (double free)** | 1 |
+| no memory for the buffers | 0 (leak) | 1 | 1 |
+
+The test also runs the driver's own TX status code: a frame that asked for a TX
+status must stay allocated until the status, the timeout or a flush, and is then
+freed once. A second test covers `__mt76x02u_mcu_send_msg()`, the other caller
+`0059` changed. `scripts/apply.sh` runs both on the finished tree. They are
+user-space checks of who frees the frame, not radio tests.
 
 ## Two provenance variants, and they are not interchangeable
 

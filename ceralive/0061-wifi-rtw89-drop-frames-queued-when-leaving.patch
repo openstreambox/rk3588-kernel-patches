@@ -1,0 +1,167 @@
+diff --git a/drivers/net/wireless/realtek/rtw89/mac.c b/drivers/net/wireless/realtek/rtw89/mac.c
+--- a/drivers/net/wireless/realtek/rtw89/mac.c
++++ b/drivers/net/wireless/realtek/rtw89/mac.c
+@@ -7232,9 +7232,9 @@ int rtw89_mac_read_xtal_si_ax(struct rtw89_dev *rtwdev, u8 offset, u8 *val)
+ }
+ 
+ static
+-void rtw89_mac_pkt_drop_sta(struct rtw89_dev *rtwdev,
+-			    struct rtw89_vif_link *rtwvif_link,
+-			    struct rtw89_sta_link *rtwsta_link)
++int rtw89_mac_pkt_drop_sta(struct rtw89_dev *rtwdev,
++			   struct rtw89_vif_link *rtwvif_link,
++			   struct rtw89_sta_link *rtwsta_link)
+ {
+ 	static const enum rtw89_pkt_drop_sel sels[] = {
+ 		RTW89_PKT_DROP_SEL_MACID_BE_ONCE,
+@@ -7243,7 +7243,7 @@ void rtw89_mac_pkt_drop_sta(struct rtw89_dev *rtwdev,
+ 		RTW89_PKT_DROP_SEL_MACID_VO_ONCE,
+ 	};
+ 	struct rtw89_pkt_drop_params params = {0};
+-	int i;
++	int i, ret, err = 0;
+ 
+ 	params.mac_band = rtwvif_link->mac_idx;
+ 	params.macid = rtwsta_link->mac_id;
+@@ -7253,8 +7253,12 @@ void rtw89_mac_pkt_drop_sta(struct rtw89_dev *rtwdev,
+ 
+ 	for (i = 0; i < ARRAY_SIZE(sels); i++) {
+ 		params.sel = sels[i];
+-		rtw89_fw_h2c_pkt_drop(rtwdev, &params);
++		ret = rtw89_fw_h2c_pkt_drop(rtwdev, &params);
++		if (ret && !err)
++			err = ret;
+ 	}
++
++	return err;
+ }
+ 
+ static void rtw89_mac_pkt_drop_vif_iter(void *data, struct ieee80211_sta *sta)
+@@ -7283,6 +7287,43 @@ void rtw89_mac_pkt_drop_vif(struct rtw89_dev *rtwdev, struct rtw89_vif *rtwvif)
+ 					  rtwvif);
+ }
+ 
++#define RTW89_MAC_DROP_STA_WAIT_US	20000
++
++/* Drop the frames queued in hardware for @rtwsta, if given, on all of its
++ * links, then wait a nominal 20 ms for the TX queues to drain. The wait is
++ * on all queues, so frames of other stations can hold it until the timeout,
++ * but unlike rtw89_mac_flush_txq() it never waits longer for them.
++ */
++void rtw89_mac_drop_sta_txq(struct rtw89_dev *rtwdev, struct rtw89_sta *rtwsta)
++{
++	struct rtw89_vif_link *rtwvif_link;
++	struct rtw89_sta_link *rtwsta_link;
++	unsigned int link_id;
++	bool empty;
++	int ret;
++
++	if (!test_bit(RTW89_FLAG_POWERON, rtwdev->flags))
++		return;
++
++	if (rtwsta) {
++		rtw89_sta_for_each_link(rtwsta, rtwsta_link, link_id) {
++			rtwvif_link = rtwsta_link->rtwvif_link;
++			ret = rtw89_mac_pkt_drop_sta(rtwdev, rtwvif_link,
++						     rtwsta_link);
++			if (ret)
++				rtw89_warn(rtwdev,
++					   "failed to drop frames of macid %u: %d\n",
++					   rtwsta_link->mac_id, ret);
++		}
++	}
++
++	ret = read_poll_timeout(dle_is_txq_empty, empty, empty, 1000,
++				RTW89_MAC_DROP_STA_WAIT_US, false, rtwdev);
++	if (ret)
++		rtw89_debug(rtwdev, RTW89_DBG_TXRX,
++			    "tx queues still busy after dropping station frames\n");
++}
++
+ int rtw89_mac_ptk_drop_by_band_and_wait(struct rtw89_dev *rtwdev,
+ 					enum rtw89_mac_idx band)
+ {
+diff --git a/drivers/net/wireless/realtek/rtw89/mac.h b/drivers/net/wireless/realtek/rtw89/mac.h
+--- a/drivers/net/wireless/realtek/rtw89/mac.h
++++ b/drivers/net/wireless/realtek/rtw89/mac.h
+@@ -1714,6 +1714,7 @@ int rtw89_mac_read_xtal_si(struct rtw89_dev *rtwdev, u8 offset, u8 *val)
+ }
+ 
+ void rtw89_mac_pkt_drop_vif(struct rtw89_dev *rtwdev, struct rtw89_vif *rtwvif);
++void rtw89_mac_drop_sta_txq(struct rtw89_dev *rtwdev, struct rtw89_sta *rtwsta);
+ int rtw89_mac_resize_ple_rx_quota(struct rtw89_dev *rtwdev, bool wow);
+ int rtw89_mac_ptk_drop_by_band_and_wait(struct rtw89_dev *rtwdev,
+ 					enum rtw89_mac_idx band);
+diff --git a/drivers/net/wireless/realtek/rtw89/mac80211.c b/drivers/net/wireless/realtek/rtw89/mac80211.c
+--- a/drivers/net/wireless/realtek/rtw89/mac80211.c
++++ b/drivers/net/wireless/realtek/rtw89/mac80211.c
+@@ -959,6 +959,17 @@ static int rtw89_ops_sta_state(struct ieee80211_hw *hw,
+ 	return __rtw89_ops_sta_state(hw, vif, sta, old_state, new_state);
+ }
+ 
++/* mac80211 clears the AP address of a station interface when it tears down
++ * the connection, at a disconnect or at the start of a roam, before it
++ * removes the AP station and its keys. Frames still queued then can only go
++ * to an AP the interface has left.
++ */
++static bool rtw89_vif_left_ap(struct ieee80211_vif *vif)
++{
++	return vif->type == NL80211_IFTYPE_STATION &&
++	       is_zero_ether_addr(vif->cfg.ap_addr);
++}
++
+ static int rtw89_ops_set_key(struct ieee80211_hw *hw, enum set_key_cmd cmd,
+ 			     struct ieee80211_vif *vif,
+ 			     struct ieee80211_sta *sta,
+@@ -986,7 +997,12 @@ static int rtw89_ops_set_key(struct ieee80211_hw *hw, enum set_key_cmd cmd,
+ 		flush_work(&rtwdev->txq_work);
+ 		rtw89_hci_flush_queues(rtwdev, BIT(rtwdev->hw->queues) - 1,
+ 				       false);
+-		rtw89_mac_flush_txq(rtwdev, BIT(rtwdev->hw->queues) - 1, false);
++		if (rtw89_vif_left_ap(vif) &&
++		    !RTW89_CHK_FW_FEATURE(NO_PACKET_DROP, &rtwdev->fw))
++			rtw89_mac_drop_sta_txq(rtwdev, sta_to_rtwsta_safe(sta));
++		else
++			rtw89_mac_flush_txq(rtwdev,
++					    BIT(rtwdev->hw->queues) - 1, false);
+ 		ret = rtw89_cam_sec_key_del(rtwdev, vif, sta, key, true);
+ 		if (ret) {
+ 			rtw89_err(rtwdev, "failed to remove key from sec cam\n");
+@@ -1110,6 +1126,29 @@ static void rtw89_ops_flush(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
+ 		rtw89_mac_flush_txq(rtwdev, queues, drop);
+ }
+ 
++/* mac80211 calls this instead of a flush of all queues when it removes a
++ * station, and when a station loses its authorization. Drop what is queued
++ * for this station rather than wait for the whole hardware queue to drain:
++ * frames for a station that is going away may never be taken, for example
++ * by an AP the station interface is leaving.
++ */
++static void rtw89_ops_flush_sta(struct ieee80211_hw *hw,
++				struct ieee80211_vif *vif,
++				struct ieee80211_sta *sta)
++{
++	struct rtw89_dev *rtwdev = hw->priv;
++
++	lockdep_assert_wiphy(hw->wiphy);
++
++	rtw89_leave_lps(rtwdev);
++	rtw89_hci_flush_queues(rtwdev, BIT(rtwdev->hw->queues) - 1, false);
++
++	if (RTW89_CHK_FW_FEATURE(NO_PACKET_DROP, &rtwdev->fw))
++		rtw89_mac_flush_txq(rtwdev, BIT(rtwdev->hw->queues) - 1, false);
++	else
++		rtw89_mac_drop_sta_txq(rtwdev, sta_to_rtwsta(sta));
++}
++
+ struct rtw89_iter_bitrate_mask_data {
+ 	struct rtw89_dev *rtwdev;
+ 	struct ieee80211_vif *vif;
+@@ -2008,6 +2047,7 @@ const struct ieee80211_ops rtw89_ops = {
+ 	.set_rts_threshold	= rtw89_ops_set_rts_threshold,
+ 	.sta_statistics		= rtw89_ops_sta_statistics,
+ 	.flush			= rtw89_ops_flush,
++	.flush_sta		= rtw89_ops_flush_sta,
+ 	.set_bitrate_mask	= rtw89_ops_set_bitrate_mask,
+ 	.set_antenna		= rtw89_ops_set_antenna,
+ 	.get_antenna		= rtw89_ops_get_antenna,

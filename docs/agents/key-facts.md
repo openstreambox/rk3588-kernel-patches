@@ -231,7 +231,10 @@ reused and `0004` remains visible. Ten standalone-rkvenc members plus the earlie
 EDID guard, `0041` AVI colorimetry, audio v4 migration (`0042`–`0049`, retiring
 `0005`/`0006`/`0017`), `0050` pmdomain idle-request unwind, `0051` no-signal
 logging, `0029` retirement and the Type-C changes (`0052` through `0058`), that yields
-**39 active members across 58 slots**.
+**39 active members across 58 slots**. The two mt76 USB transmit backports
+`0059`/`0060` and the `0061` rtw89 flush_sta drop make it **42 active members
+across 61 slots**. Keep `0059` and `0060` together; `0060` alone frees a frame
+twice when padding fails.
 `SERIES_TOTAL` is the slot ceiling, never the
 member count, and retirement never shrinks it.
 

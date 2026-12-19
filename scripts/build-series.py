@@ -117,8 +117,10 @@ ISLAND_TAG_RE = re.compile(r"^v[0-9]{4}\.[0-9]+\.[0-9]+$")
 # Retiring ten members out of those first 30 slots does NOT reduce it: an N/41
 # subject counts slots. The audio v4 migration takes 0042-0049, and the pmdomain
 # idle-request unwind takes 0050, and the hdmirx no-signal log level 0051.
-# Type-C: default Rp, idle PM and the FUSB302 RX backport with local bookends.
-SERIES_TOTAL = 58
+# Type-C: default Rp, idle PM and the FUSB302 RX backport with local bookends
+# take 0052-0058. The two mt76 backports take 0059 and 0060, and the rtw89
+# flush_sta drop takes 0061.
+SERIES_TOTAL = 61
 ISLAND_ORDINAL_OFFSET = 30
 
 DS_STORE_RE = re.compile(r"^Binary files .*\.DS_Store .* differ$")
@@ -1415,6 +1417,142 @@ SERIES += (
             "Defer a busy final drain until enable succeeds instead of flushing",
             "acknowledged traffic. This cannot recover per-frame ACK history.",
             "https://lore.kernel.org/r/sashiko-outbox-237197@kernel.org",
+        ),
+    ),
+)
+
+
+SERIES += (
+    Patch(
+        filename="0059-mt76-skb-adjust-pad-leaves-skb-to-caller.patch",
+        ordinal=59,
+        subject="wifi: mt76: mt792x: fix UAF in SDIO TX path when out of memory",
+        provenance="f5dd4833463ed45794027e33928539b3c532f82d",
+        author="Eason Lai <eason.lai@mediatek.com>",
+        date="Mon, 14 Sep 2026 10:19:19 +0800",
+        origin=BACKPORTS,
+        backport=Backport(
+            upstream_subject="wifi: mt76: mt792x: fix UAF in SDIO TX path when out of memory",
+            lore_msgid="20260914021920.32246-2-eason.lai@mediatek.com",
+            # The upstream message and its trailers, verbatim.
+            note=(
+                "Using __skb_pad() instead of skb_pad() in mt76_skb_adjust_pad()",
+                "to prevent double-free, as the caller handles cleanup.",
+                "",
+                "Free the MCU message skb in __mt76x02u_mcu_send_msg() as well, which",
+                "relied on skb_pad() to release it.",
+                "",
+                'Fixes: 808f2767d421 ("wifi: mt76: mt792x: Fix memory leak in SDIO TX path")',
+                "Cc: stable@vger.kernel.org",
+                "Closes: https://github.com/morrownr/mt76/issues/83",
+                "Co-developed-by: Devin Wittmayer <lucid_duck@justthetip.ca>",
+                "Signed-off-by: Devin Wittmayer <lucid_duck@justthetip.ca>",
+                "Signed-off-by: Eason Lai <eason.lai@mediatek.com>",
+                "Link: https://patch.msgid.link/20260914021920.32246-2-eason.lai@mediatek.com",
+                "Signed-off-by: Felix Fietkau <nbd@nbd.name>",
+            ),
+        ),
+    ),
+    Patch(
+        filename="0060-mt76-usb-tx-path-skb-leak.patch",
+        ordinal=60,
+        subject="wifi: mt76: fix memory leak in USB TX path",
+        provenance="82856da2d3b6a30011f4db6ea5f34c13484e0ef8",
+        author="Eason Lai <eason.lai@mediatek.com>",
+        date="Mon, 14 Sep 2026 10:19:20 +0800",
+        origin=BACKPORTS,
+        backport=Backport(
+            upstream_subject="wifi: mt76: fix memory leak in USB TX path",
+            lore_msgid="20260914021920.32246-3-eason.lai@mediatek.com",
+            # The upstream message and its trailers, verbatim.
+            note=(
+                "When errors occur in mt76u_tx_queue_skb(), the skb is not properly",
+                "freed, leading to memory leaks. This happens when:",
+                "- The queue is full",
+                "- tx_prepare_skb() drops zero-length frames (such as WMM NULL frames)",
+                "  to prevent hardware TX hangs",
+                "- Buffer setup fails",
+                "",
+                "Fix by properly releasing the skb with ieee80211_tx_status_ext() when",
+                "the queue is full or tx_prepare_skb() fails, and using",
+                "mt76_tx_complete_skb() when mt76u_tx_setup_buffers() fails (since",
+                "tx_prepare_skb() has already succeeded and may have allocated resources",
+                "that need cleanup)",
+                "",
+                'Fixes: b40b15e1521f ("mt76: add usb support to mt76 layer")',
+                "Cc: stable@vger.kernel.org",
+                "Tested-by: Devin Wittmayer <lucid_duck@justthetip.ca>",
+                "Closes: https://github.com/morrownr/mt76/issues/83",
+                "Signed-off-by: Eason Lai <eason.lai@mediatek.com>",
+                "Tested-by: Hans Buchheim <hbuchheim@gmail.com>",
+                "Reported-by: Sergei Melnichenko <sergei.melnichenko@gmail.com>",
+                "Signed-off-by: Devin Wittmayer <lucid_duck@justthetip.ca>",
+                "Link: https://patch.msgid.link/20260914021920.32246-3-eason.lai@mediatek.com",
+                "Signed-off-by: Felix Fietkau <nbd@nbd.name>",
+            ),
+        ),
+    ),
+    Patch(
+        filename="0061-wifi-rtw89-drop-frames-queued-when-leaving.patch",
+        ordinal=61,
+        subject=(
+            "wifi: rtw89: drop frames queued for a leaving station"
+        ),
+        provenance=NULL_OID,
+        author="Paul Golmann <mail@pje-web.de>",
+        date="Sun, 13 Dec 2026 23:19:16 +0100",
+        origin=CERALIVE,
+        rationale=(
+            "MOTIVATION. When a station interface leaves its AP, at a",
+            "disconnect or at the start of a roam, mac80211 removes the AP",
+            "station: it moves it from AUTHORIZED back to ASSOC, which flushes",
+            "the transmit queues, and then removes its keys, where rtw89's",
+            "DISABLE_KEY handler flushes again. Each flush waits up to 200 ms",
+            "for the whole hardware queue to drain. When the old AP is already",
+            "out of reach the frames for it are never taken, so a leave can",
+            "pay the full 200 ms two or three times before the station can",
+            "associate elsewhere.",
+            "",
+            "WHAT CHANGES. rtw89 implements the .flush_sta op. mac80211 calls",
+            "it, instead of a flush of all queues, when it moves a station from",
+            "AUTHORIZED to ASSOC: as part of station removal, or when userspace",
+            "takes the authorization away. rtw89 then drops the frames queued",
+            "for that station only, on each of its links, through the firmware",
+            "per-MAC-ID drop, and waits a nominal 20 ms (1 ms polls) for the",
+            "hardware TX queues to drain. Frames of other stations are not",
+            "dropped. They can keep the queues busy until that timeout, but",
+            "they never extend it. A failed drop command is logged.",
+            "",
+            "In DISABLE_KEY, the short path applies only when the key belongs",
+            "to a station interface whose AP address mac80211 has already",
+            "cleared. mac80211 clears it in ieee80211_set_disassoc() before it",
+            "removes TDLS peers and the AP station, so the test holds for the",
+            "keys removed during a disconnect or roam, including a pairwise key",
+            "installed before the station was authorized, and not for a TDLS",
+            "teardown, a rekey or an in-place deauthorization while associated.",
+            "On the short path the frames of the key's station, if it has one,",
+            "are dropped, followed by the short wait. Every other key removal",
+            "keeps the 200 ms flush. The driver keeps no state for this.",
+            "",
+            "Firmware that reports NO_PACKET_DROP keeps a 200 ms flush in",
+            ".flush_sta and in DISABLE_KEY. Without mac80211's queue stop",
+            "around that flush, traffic for other stations can keep it busy up",
+            "to its 200 ms bound, the bound the stock flush already has.",
+            "",
+            "MEASURED. Rock 5B+ with an RTL8852BE moving between two APs while",
+            "streaming SRT at 4000 kbit/s, ten interleaved moves per arm. The",
+            "stock driver logged two or three 200 ms flush timeouts per move",
+            "and reached CONNECTED a median 1.31 s (max 2.10 s) after the move",
+            "began; 4 of 10 moves kept the stream within the streaming engine's",
+            "1 s reconnect deadline. An earlier version of this change, which",
+            "shortened the same waits to 20 ms but whose drop did not yet reach",
+            "the AP station, reached CONNECTED after 0.94 to 0.98 s and kept 8",
+            "of 10 moves (Fisher p = 0.045).",
+            "",
+            "PROVENANCE. First-party change to mainline code. No upstream",
+            "counterpart exists and no Fixes: tag is claimed: the 200 ms wait",
+            "is a reasonable default for a flush whose frames still have a",
+            "receiver. Retire when the base absorbs an equivalent.",
         ),
     ),
 )
