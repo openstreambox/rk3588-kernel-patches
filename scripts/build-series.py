@@ -120,7 +120,8 @@ ISLAND_TAG_RE = re.compile(r"^v[0-9]{4}\.[0-9]+\.[0-9]+$")
 # Type-C: default Rp, idle PM and the FUSB302 RX backport with local bookends
 # take 0052-0058. The two mt76 backports take 0059 and 0060, and the rtw89
 # flush_sta drop takes 0061. The RK806 power-key long-press report takes 0062.
-SERIES_TOTAL = 62
+# The Rock 5B+ PMIC reset mode takes 0063.
+SERIES_TOTAL = 63
 ISLAND_ORDINAL_OFFSET = 30
 
 DS_STORE_RE = re.compile(r"^Binary files .*\.DS_Store .* differ$")
@@ -1598,6 +1599,49 @@ SERIES += (
             "No upstream counterpart exists. Retire when the base reports the",
             "long press in an equivalent way, and move user space to that",
             "report first if its key code differs.",
+        ),
+    ),
+    Patch(
+        filename="0063-rk3588-rock-5b-plus-pmic-reset-mode.patch",
+        ordinal=63,
+        subject=(
+            "arm64: dts: rockchip: keep rails up across a reset on Rock 5B+"
+        ),
+        provenance=NULL_OID,
+        author="Paul Golmann <mail@pje-web.de>",
+        date="Sun, 20 Dec 2026 11:00:00 +0100",
+        origin=CERALIVE,
+        rationale=(
+            "MOTIVATION. The RK806 on the Rock 5B+ comes up with RST_FUN",
+            "(SYS_CFG3 bits 7:6) at 0, which restarts the PMIC when the SoC",
+            "resets: the rails cycle and DRAM loses its contents. A ramoops",
+            "region then has nothing to hand to the next boot, so the log of a",
+            "reboot, a panic or a watchdog reset is gone.",
+            "",
+            "WHAT CHANGES. The Rock 5B+ sets rockchip,reset-mode to",
+            "RK806_RESET. rk8xx-core already reads the property at probe and",
+            "writes RST_FUN = 1: a reset returns the PMIC registers to their",
+            "defaults and leaves the rails up. No driver code changes.",
+            "",
+            "Rails that the PMIC supplies no longer drop on a reboot. A part",
+            "that needs a power cycle to recover needs its own reset or supply",
+            "switch, or the board has to be powered off.",
+            "",
+            "MEASURED. Rock 5B+, one run per case, the same kernel with only",
+            "this property added to its DTB and a ramoops region in DRAM.",
+            "SYS_CFG3 went from 0x02 to 0x42. A reboot, a sysrq panic and a",
+            "hang ended by the watchdog each left a ramoops record for the",
+            "next boot; with the stock DTB a reboot left none. A power cut",
+            "still starts cold and leaves no record. Two cellular modems, one",
+            "on USB and one in the M.2 slot, came back after every reset.",
+            "",
+            "SCOPE. Only the Rock 5B+ is measured. The property is in its own",
+            "board file, so the Rock 5B and 5T, which share the PMIC node, and",
+            "the Orange Pi 5 Plus keep the PMIC default.",
+            "",
+            "PROVENANCE. First-party change to a mainline board file. No",
+            "upstream counterpart exists. Retire when the base sets the same",
+            "mode for this board.",
         ),
     ),
 )

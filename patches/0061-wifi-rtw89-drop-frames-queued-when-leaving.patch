@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Paul Golmann <mail@pje-web.de>
 Date: Sun, 13 Dec 2026 23:19:16 +0100
-Subject: [PATCH 61/62] wifi: rtw89: drop frames queued for a leaving station
+Subject: [PATCH 61/63] wifi: rtw89: drop frames queued for a leaving station
 
 MOTIVATION. When a station interface leaves its AP, at a
 disconnect or at the start of a roam, mac80211 removes the AP

@@ -8,8 +8,8 @@ ten **unmerged lore postings**, one merged FUSB302 default Rp backport, two merg
 and board Type-C policy patches,
 assembled as one `git am` mailbox series pinned to an exact kernel tag.
 
-The base is **`v7.2`**. **43 members are active across
-62 slots**. `0004` was never published, and eighteen retired ordinals stay
+The base is **`v7.2`**. **44 members are active across
+63 slots**. `0004` was never published, and eighteen retired ordinals stay
 burned. Evidence from `v7.1.7` is historical. See the README for the
 Type-C port 0 qualification limits.
 

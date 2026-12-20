@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Paul Golmann <mail@pje-web.de>
 Date: Sun, 20 Dec 2026 00:10:00 +0100
-Subject: [PATCH 62/62] Input: rk805-pwrkey: report the RK806 long-press interrupt
+Subject: [PATCH 62/63] Input: rk805-pwrkey: report the RK806 long-press interrupt
 
 MOTIVATION. The RK806 latches a long-press interrupt
 (INT_STS0 bit 3) once the power key has been held for the
